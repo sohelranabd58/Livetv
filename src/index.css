@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Inter", sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+/* Custom styles and smooth aesthetic configurations */
+body {
+  @apply bg-[#040711] text-[#e2e8f0];
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  user-select: none; /* Anti-capture text selection blocking */
+  -webkit-user-select: none;
+}
+
+/* Elegant scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0d1222;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1f293d;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3b82f6;
+}
+
+/* Watermark floating keyframe animation for secure streams */
+@keyframes float {
+  0% { transform: translate(5%, 5%); }
+  25% { transform: translate(75%, 15%); }
+  50% { transform: translate(75%, 75%); }
+  75% { transform: translate(15%, 75%); }
+  100% { transform: translate(5%, 5%); }
+}
+
+.stream-watermark {
+  position: absolute;
+  color: rgba(255, 255, 255, 0.08); /* Extremely subtle overlay */
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: float 22s infinite linear;
+  z-index: 10;
+  text-shadow: 1px 1px 1px rgba(0,0,0,0.5);
+  user-select: none;
+}
+
+/* Live indicators animation pulse */
+@keyframes pulseGlow {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
+.live-pulse {
+  animation: pulseGlow 2s infinite;
+}
+
+/* CRT monitor lines styling for secure/shadow vibe overlay */
+.secure-scanline {
+  background: linear-gradient(
+    rgba(18, 16, 16, 0) 50%, 
+    rgba(0, 0, 0, 0.25) 50%
+  ), linear-gradient(
+    90deg,
+    rgba(255, 0, 0, 0.05),
+    rgba(0, 255, 0, 0.01),
+    rgba(0, 0, 255, 0.05)
+  );
+  background-size: 100% 4px, 6px 100%;
+}

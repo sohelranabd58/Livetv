@@ -1,0 +1,6 @@
+{
+  "name": "Shadow Free TV",
+  "description": "Secure, high-speed BD & International IPTV Player with periodic background metadata updates, multi-source breakdown, categorization, and secure stream isolation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
