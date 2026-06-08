@@ -72,6 +72,14 @@ export default function App() {
   // Tab/filter state for the All Channels list: 'all' | 'favorites' | 'featured' | 'others'
   const [channelsTab, setChannelsTab] = useState<'all' | 'favorites' | 'featured' | 'others'>('all');
 
+  // Max visible channels for performance pagination to avoid lags/freezes on large playlists
+  const [visibleCount, setVisibleCount] = useState(60);
+
+  // Reset visible channels limit whenever search query, category selection, or sub-tab changes
+  useEffect(() => {
+    setVisibleCount(60);
+  }, [searchQuery, selectedCategory, channelsTab]);
+
   // Favorites state loaded from localStorage
   const [favorites, setFavorites] = useState<string[]>(() => {
     try {
@@ -389,23 +397,23 @@ export default function App() {
     setIsSyncing(true);
     triggerToast(language === 'bn' ? 'সরাসরি IPTV সোর্স থেকে চ্যানেল লোড হচ্ছে...' : 'Fetching channels directly from raw sources...');
 
-    let allParsed: IPTVChannelClient[] = [];
-
-    const fetchPromises = IPTV_SOURCES.map(async (src) => {
-      try {
-        const response = await fetch(src.url);
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+    const results = await Promise.all(
+      IPTV_SOURCES.map(async (src) => {
+        try {
+          const response = await fetch(src.url);
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const text = await response.text();
+          return parseM3UPlaylist(text, src.id);
+        } catch (err) {
+          console.error(`Failed to fetch source: ${src.name}`, err);
+          return [];
         }
-        const text = await response.text();
-        const parsed = parseM3UPlaylist(text, src.id);
-        allParsed = [...allParsed, ...parsed];
-      } catch (err) {
-        console.error(`Failed to fetch source: ${src.name}`, err);
-      }
-    });
+      })
+    );
 
-    await Promise.all(fetchPromises);
+    const allParsed = results.flat();
 
     if (allParsed.length > 0) {
       const grouped = getGroupedChannels(allParsed);
@@ -527,6 +535,7 @@ export default function App() {
   };
 
   const displayedChannels = getFilteredChannelsByTab();
+  const pagedChannels = displayedChannels.slice(0, visibleCount);
 
   return (
     <div className="min-h-screen bg-[#040711] text-[#e2e8f0] flex flex-col justify-between font-sans relative antialiased transition-all duration-300">
@@ -538,11 +547,11 @@ export default function App() {
           {/* Circular Play Button Logo Brand */}
           <div className="flex items-center space-x-3 cursor-pointer" onClick={() => { setSelectedCategory('All'); setSearchQuery(''); }}>
             <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 via-[#0051ff] to-indigo-600 shadow-md shadow-blue-500/30 flex items-center justify-center text-white transform hover:scale-105 duration-200 relative overflow-hidden group">
-              <span className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition duration-200"></span>
+               <span className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition duration-200"></span>
               <Play className="w-4 h-4 fill-white ml-0.5 relative z-10" />
             </div>
             <span className="text-xl font-extrabold tracking-tight font-sans text-white flex items-center gap-1 leading-none">
-              Stream<span className="bg-gradient-to-r from-blue-600 via-[#0051ff] to-indigo-600 bg-clip-text text-transparent font-black">BD</span>
+              Buffer<span className="bg-gradient-to-r from-blue-600 via-[#0051ff] to-indigo-600 bg-clip-text text-transparent font-black">Free</span>
             </span>
           </div>
 
@@ -821,7 +830,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* StreamBD Intelligent Bulletins Board */}
+            {/* BufferFree Intelligent Bulletins Board */}
             <div className={`p-5 rounded-3xl border ${isDarkMode ? 'bg-[#0b1022] border-slate-900/60' : 'bg-white border-slate-200/50'} space-y-4 shadow-lg shadow-black/30`}>
               <div className="flex items-center space-x-2.5">
                 <div className="p-2 bg-blue-650/15 text-blue-600 dark:text-blue-400 rounded-xl">
@@ -829,7 +838,7 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-tight">
-                    {language === 'bn' ? 'স্ট্রীমবিডি স্মার্ট নির্দেশিকা ও ব্রডকাস্ট নোটিশ বোর্ড' : 'StreamBD Intelligent Guidelines & Notices'}
+                    {language === 'bn' ? 'বাফারফ্রি স্মার্ট নির্দেশিকা ও ব্রডকাস্ট নোটিশ বোর্ড' : 'BufferFree Intelligent Guidelines & Notices'}
                   </h3>
                   <p className="text-[10px] text-slate-500 uppercase tracking-widest mt-0.5 font-semibold">
                     {language === 'bn' ? 'উন্নত ক্যাশিং ও স্ট্রিমিং নিয়ন্ত্রণ প্যানেল' : 'Advanced Caching & Streaming Controls'}
@@ -930,7 +939,7 @@ export default function App() {
                 </div>
                 <div>
                   <h4 className="text-xs sm:text-sm font-extrabold text-white">
-                    {language === 'bn' ? 'স্ট্রীমবিডি প্ল্যাটফর্মের পিছনের কারিগর' : 'Behind StreamBD Platform'}
+                    {language === 'bn' ? 'বাফারফ্রি প্ল্যাটফর্মের পিছনের কারিগর' : 'Behind BufferFree Platform'}
                   </h4>
                   <p className="text-[11px] text-slate-400 mt-1 leading-normal max-w-sm">
                     {language === 'bn' 
@@ -1090,7 +1099,7 @@ export default function App() {
 
               {/* Cards Grid */}
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-                {displayedChannels.map((ch) => {
+                {pagedChannels.map((ch) => {
                   const isPlaying = activeChannel?.id === ch.id;
                   return (
                     <div
@@ -1156,6 +1165,18 @@ export default function App() {
                     </div>
                   );
                 })}
+
+                {displayedChannels.length > visibleCount && (
+                  <div className="col-span-full flex justify-center pt-4">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount(prev => prev + 60)}
+                      className="px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold text-xs tracking-wider uppercase shadow-md shadow-blue-500/15 hover:brightness-110 active:scale-95 transition-all duration-150 cursor-pointer"
+                    >
+                      {language === 'bn' ? 'আরও চ্যানেল লোড করুন' : 'Load More Channels'}
+                    </button>
+                  </div>
+                )}
                 
                 {displayedChannels.length === 0 && (
                   <div className="col-span-full py-12 text-center text-slate-400 font-sans animate-fade-in">
@@ -1441,8 +1462,8 @@ export default function App() {
           <div className="space-y-1">
             <p>
               {language === 'bn' 
-                ? '© ২০২৬ স্ট্রিমবিডি লাইভ টিভি পোর্টাল। সকল প্রচার নেটওয়ার্ক যাচাইকৃত।' 
-                : '© 2026 StreamBD Live TV Portal. All networks verified.'}
+                ? '© ২০২৬ বাফারফ্রি লাইভ টিভি পোর্টাল। সকল প্রচার নেটওয়ার্ক যাচাইকৃত।' 
+                : '© 2026 BufferFree Live TV Portal. All networks verified.'}
             </p>
             <p className="text-slate-400 font-medium">
               {language === 'bn' ? 'ওয়েবসাইটটি তৈরি করেছেন: ' : 'Website made by: '}

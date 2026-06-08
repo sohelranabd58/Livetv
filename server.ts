@@ -29,7 +29,7 @@ async function serveApp() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`StreamBD IPTV Server executing on port ${PORT}`);
+    console.log(`BufferFree TV IPTV Server executing on port ${PORT}`);
   });
 }
 
