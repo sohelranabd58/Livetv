@@ -26,6 +26,7 @@ import {
 import { IPTVChannelClient } from './types';
 import CustomPlayer from './components/CustomPlayer';
 import SecurityConsole from './components/SecurityConsole';
+import ChannelLogo from './components/ChannelLogo';
 
 export default function App() {
   // Premium dark theme enabled permanently as requested
@@ -280,13 +281,31 @@ export default function App() {
         const groupMatch = line.match(/group-title="([^"]+)"/) || line.match(/group-title='([^']+)'/);
         currentGroup = groupMatch ? groupMatch[1] : '';
 
+        const tvgNameMatch = line.match(/tvg-name="([^"]+)"/) || line.match(/tvg-name='([^']+)'/);
+        const tvgIdMatch = line.match(/tvg-id="([^"]+)"/) || line.match(/tvg-id='([^']+)'/);
+
+        let parsedName = '';
         const commaIdx = line.lastIndexOf(',');
         if (commaIdx !== -1) {
-          currentName = line.substring(commaIdx + 1).trim();
-        } else {
-          const nameMatch = line.match(/tvg-name="([^"]+)"/) || line.match(/tvg-name='([^']+)'/);
-          currentName = nameMatch ? nameMatch[1] : 'Unknown TV Feed';
+          parsedName = line.substring(commaIdx + 1).trim();
         }
+
+        // If the parsed name is empty, or only contains digits/special symbols (e.g., "12", "-1", "101.5"),
+        // use tvg-name or tvg-id if available to avoid rendering a meaningless number
+        const isNumericOnly = /^[0-9\s\-._:()\[\]#]+$/.test(parsedName);
+        if (!parsedName || isNumericOnly) {
+          if (tvgNameMatch && tvgNameMatch[1] && tvgNameMatch[1].trim()) {
+            parsedName = tvgNameMatch[1].trim();
+          } else if (tvgIdMatch && tvgIdMatch[1] && tvgIdMatch[1].trim()) {
+            parsedName = tvgIdMatch[1].trim();
+          }
+        }
+
+        if (!parsedName) {
+          parsedName = 'Unknown TV Feed';
+        }
+
+        currentName = parsedName;
       } else if (extInfActive && !line.startsWith('#')) {
         const streamUrl = line;
         if (streamUrl.startsWith('http://') || streamUrl.startsWith('https://')) {
@@ -620,17 +639,7 @@ export default function App() {
             {/* Downside Meta parameters (Maasranga style from Image 2) */}
             <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-slate-100 dark:border-slate-800/60 mt-4">
               <div className="flex items-center space-x-3.5">
-                <div className="w-12 h-12 bg-white dark:bg-slate-950 rounded-2xl flex items-center justify-center p-2 border border-slate-200/40 dark:border-slate-800/50 shadow-sm">
-                  <img 
-                    src={activeChannel.logo} 
-                    alt="" 
-                    className="w-full h-full object-contain"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = "https://images.unsplash.com/photo-1598257006458-087169a1f08d?w=100";
-                    }}
-                  />
-                </div>
+                <ChannelLogo name={activeChannel.name} logoUrl={activeChannel.logo} className="w-12 h-12" />
                 <div>
                   <div className="flex items-center space-x-1.5">
                     <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight leading-tight">{activeChannel.name}</h2>
@@ -780,54 +789,67 @@ export default function App() {
               </div>
             </div>
 
-            {/* Popular Circular Carousel */}
+            {/* Preferred Favorites Panel */}
             <div className="space-y-3">
               <div className="flex items-center space-x-2">
-                <span className="text-amber-500 font-semibold text-sm">★</span>
+                <span className="text-amber-500 font-extrabold text-sm font-sans">★</span>
                 <span className="text-[11px] font-extrabold tracking-wider uppercase text-slate-400">
-                  {language === 'bn' ? 'আকর্ষণীয় চ্যানেলসমূহ' : 'POPULAR CHANNELS'}
+                  {language === 'bn' ? 'আমার প্রিয় চ্যানেলসমূহ' : 'MY FAVORITE CHANNELS'}
                 </span>
               </div>
 
-              <div className="flex items-center space-x-4 overflow-x-auto pb-4 pt-1 -mx-2 px-2 scrollbar-none">
-                {circularPopularChannels.map((ch) => {
-                  const isPlaying = activeChannel?.id === ch.id;
-                  return (
-                    <div 
-                      key={`pop-${ch.id}`}
-                      onClick={() => {
-                        setActiveChannel(ch);
-                        const container = document.getElementById('video-container-root');
-                        if (container) { container.scrollIntoView({ behavior: 'smooth' }); }
-                        triggerToast(language === 'bn' ? `${ch.name} স্ট্রিম করা শুরু হচ্ছে` : `Loading ${ch.name}...`);
-                      }}
-                      className="flex flex-col items-center shrink-0 cursor-pointer group"
-                    >
-                      <div className={`relative w-15 h-15 rounded-full flex items-center justify-center p-2.5 transition duration-300 shadow-sm bg-[#0f162d] border border-slate-800 ${
-                        isPlaying 
-                          ? 'ring-4 ring-blue-600 scale-105 shadow-md shadow-blue-500/20' 
-                          : 'group-hover:scale-105 group-hover:border-blue-500'
-                      }`}>
-                        <span className="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#0f162d] live-pulse"></span>
-                        <img 
-                          src={ch.logo} 
-                          alt="" 
-                          className="w-full h-full object-contain rounded-full"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src = "https://images.unsplash.com/photo-1598257006458-087169a1f08d?w=100";
-                          }}
-                        />
+              {favorites.length > 0 ? (
+                <div className="flex items-center space-x-4 overflow-x-auto pb-4 pt-1 -mx-2 px-2 scrollbar-none">
+                  {channels.filter(ch => favorites.includes(ch.id)).map((ch) => {
+                    const isPlaying = activeChannel?.id === ch.id;
+                    return (
+                      <div 
+                        key={`home-fav-${ch.id}`}
+                        onClick={() => {
+                          setActiveChannel(ch);
+                          const container = document.getElementById('video-container-root');
+                          if (container) { container.scrollIntoView({ behavior: 'smooth' }); }
+                          triggerToast(language === 'bn' ? `${ch.name} স্ট্রিম করা শুরু হচ্ছে` : `Loading ${ch.name}...`);
+                        }}
+                        className="flex flex-col items-center shrink-0 cursor-pointer group"
+                      >
+                        <div className={`relative w-15 h-15 rounded-full flex items-center justify-center p-1 transition duration-300 shadow-sm bg-[#0f162d] border border-slate-800 ${
+                          isPlaying 
+                            ? 'ring-4 ring-blue-600 scale-105 shadow-md shadow-blue-500/20' 
+                            : 'group-hover:scale-105 group-hover:border-blue-500'
+                        }`}>
+                          <span className="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#0f162d] live-pulse"></span>
+                          <ChannelLogo name={ch.name} logoUrl={ch.logo} className="w-full h-full rounded-full" />
+                        </div>
+                        <span className={`text-[10px] font-sans font-bold text-center truncate max-w-[75px] mt-1.5 duration-150 ${
+                          isPlaying ? 'text-blue-400 font-extrabold' : 'text-slate-400 group-hover:text-blue-400'
+                        }`}>
+                          {ch.name}
+                        </span>
                       </div>
-                      <span className={`text-[10px] font-sans font-semibold text-center truncate max-w-[75px] mt-1.5 duration-150 ${
-                        isPlaying ? 'text-blue-400 font-bold' : 'text-slate-400 group-hover:text-blue-400'
-                      }`}>
-                        {ch.name}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-5 rounded-2xl border border-dashed border-slate-800 bg-[#070b1a] text-center space-y-2.5">
+                  <p className="text-xs text-slate-400 font-medium">
+                    {language === 'bn' 
+                      ? 'আপনার পছন্দের কোনো চ্যানেল প্রিয় তালিকায় যোগ করা নেই।' 
+                      : 'You have not added any channels to your favorites yet.'}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {language === 'bn'
+                      ? 'চ্যানেল ট্যাবে যান এবং প্রিয় চ্যানেল পাশে থাকা স্টার (★) চিহ্নে ক্লিক করুন।'
+                      : 'Go to the TV Portal and click the star (★) icon next to any channel to add it here.'}
+                  </p>
+                  <button
+                    onClick={() => setCurrentView('tv')}
+                    className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-[10px] uppercase tracking-wider transition-all duration-150 transform hover:scale-102 cursor-pointer inline-block"
+                  >
+                    {language === 'bn' ? 'টিভি চ্যানেলসমূহ দেখুন' : 'Explore TV Portal'}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* BufferFree Intelligent Bulletins Board */}
@@ -1111,22 +1133,12 @@ export default function App() {
                       }`}
                     >
                       <div className="flex justify-between items-start pb-2.5">
-                        <div className="flex items-start space-x-2.5 overflow-hidden flex-11 mt-0.5">
-                          <div className="w-12 h-12 bg-white p-1 rounded-xl shrink-0 flex items-center justify-center border border-slate-200/15 overflow-hidden shadow-sm">
-                            <img 
-                              src={ch.logo} 
-                              alt="" 
-                              className="w-full h-full object-contain"
-                              referrerPolicy="no-referrer"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).src = "https://images.unsplash.com/photo-1598257006458-087169a1f08d?w=100";
-                              }}
-                            />
-                          </div>
+                        <div className="flex items-start space-x-2.5 overflow-hidden flex-1 mt-0.5">
+                          <ChannelLogo name={ch.name} logoUrl={ch.logo} className="w-12 h-12" />
 
                           <div className="overflow-hidden space-y-0.5 flex-1 font-sans">
                             <h4 className={`text-xs font-bold leading-tight truncate uppercase tracking-tight ${
-                              isPlaying ? 'text-blue-600 dark:text-blue-400 font-extrabold' : 'text-slate-800 dark:text-slate-205'
+                              isPlaying ? 'text-blue-600 dark:text-blue-400 font-extrabold' : 'text-slate-800 dark:text-slate-200'
                             }`}>
                               {ch.name}
                             </h4>
@@ -1230,7 +1242,7 @@ export default function App() {
                       </div>
 
                       <div className="text-left font-sans">
-                        <span className="text-xs font-extrabold text-slate-800 dark:text-slate-205 block">
+                        <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200 block">
                           {cat.labelBn}
                         </span>
                         <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block mt-0.5 font-mono">
@@ -1272,15 +1284,15 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-xl bg-white dark:bg-[#0b1022] border border-slate-205 dark:border-slate-900/60 font-sans">
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#0b1022] border border-slate-200 dark:border-slate-900/60 font-sans">
                 <span className="text-[9px] uppercase text-slate-500 font-bold block">{language === 'bn' ? 'মোট টিভি চ্যানেল' : 'Total Channels'}</span>
                 <span className="text-lg font-extrabold text-blue-600 dark:text-blue-400">{stats.totalChannels}</span>
               </div>
-              <div className="p-3.5 rounded-xl bg-white dark:bg-[#0b1022] border border-slate-205 dark:border-slate-900/60 font-sans">
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#0b1022] border border-slate-200 dark:border-slate-900/60 font-sans">
                 <span className="text-[9px] uppercase text-slate-500 font-bold block">{language === 'bn' ? 'সংযুক্ত হোস্ট' : 'Host Servers'}</span>
                 <span className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">{stats.totalSources}</span>
               </div>
-              <div className="p-3.5 rounded-xl bg-white dark:bg-[#0b1022] border border-slate-205 dark:border-slate-900/60 font-sans truncate">
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#0b1022] border border-slate-200 dark:border-slate-900/60 font-sans truncate">
                 <span className="text-[9px] uppercase text-slate-500 font-bold block">{language === 'bn' ? 'শেষ আপডেট' : 'Last Patch'}</span>
                 <span className="text-[10px] font-mono text-purple-600 dark:text-purple-400">{stats.lastUpdated}</span>
               </div>

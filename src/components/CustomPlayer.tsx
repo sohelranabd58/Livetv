@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import { Play, Pause, Volume2, VolumeX, Maximize, RotateCcw, AlertTriangle, ShieldCheck, HelpCircle, Activity } from 'lucide-react';
 import { IPTVChannelClient } from '../types';
+import ChannelLogo from './ChannelLogo';
 
 interface CustomPlayerProps {
   channel: IPTVChannelClient | null;
@@ -121,10 +122,20 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
 
     if (Hls.isSupported()) {
       const hls = new Hls({
-        maxBufferSize: 30 * 1024 * 1024, // 30MB
-        maxBufferLength: 30, // 30 seconds
+        maxBufferSize: 25 * 1024 * 1024, // 25MB for stable stutter-free play
+        maxBufferLength: 12,            // 12 seconds optimal buffer size
+        maxMaxBufferLength: 20,
         enableWorker: true,
-        lowLatencyMode: true
+        lowLatencyMode: true,
+        liveSyncDurationCount: 3,       // Start playing with only 3 small chunks loaded
+        liveMaxLatencyDurationCount: 6,
+        backBufferLength: 5,            // Clean back-buffer to save system memory and CPU
+        appendErrorMaxRetry: 5,         // Robust error-tolerance for audio/video sync gaps
+        manifestLoadingMaxRetry: 6,     // Dynamic channel loading auto-retries
+        manifestLoadingTimeOut: 10000,
+        levelLoadingMaxRetry: 4,
+        fragLoadingMaxRetry: 6,
+        liveDurationInfinity: true      // IPTV streams are continuous live signals
       });
       
       hlsInstanceRef.current = hls;
@@ -354,15 +365,7 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
         {channel && isPlaying && (
           <div className="absolute top-0 left-0 right-0 p-4 bg-gradient-to-b from-black/80 to-transparent flex items-center justify-between opacity-0 hover:opacity-100 focus-within:opacity-100 duration-300 z-10 font-sans">
             <div className="flex items-center space-x-3">
-              <img 
-                src={channel.logo || "https://images.unsplash.com/photo-1598257006458-087169a1f08d?w=100"} 
-                alt="" 
-                className="w-8 h-8 object-contain rounded-md bg-slate-900 border border-slate-800"
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = "https://images.unsplash.com/photo-1598257006458-087169a1f08d?w=100";
-                }}
-              />
+              <ChannelLogo name={channel.name} logoUrl={channel.logo} className="w-8 h-8 font-extrabold" />
               <div>
                 <h4 className="text-white text-xs font-semibold tracking-wide truncate max-w-xs">{channel.name}</h4>
                 <div className="flex items-center space-x-1.5">
