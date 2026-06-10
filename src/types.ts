@@ -26,6 +26,7 @@ export interface IPTVChannelServer {
 export interface IPTVChannelClient extends IPTVChannel {
   streamToken: string; // Dynamic obfuscated stream streamToken instead of a visible URL
   servers?: IPTVChannelServer[];
+  updatedAt?: string; // Cache sync timestamp
 }
 
 export interface StreamResolution {

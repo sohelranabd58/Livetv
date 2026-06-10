@@ -21,12 +21,16 @@ import {
   Zap, 
   Info,
   Clock,
-  Maximize2
+  Maximize2,
+  Share2
 } from 'lucide-react';
 import { IPTVChannelClient } from './types';
 import CustomPlayer from './components/CustomPlayer';
+import LiveSportsHub from './components/LiveSportsHub';
 import SecurityConsole from './components/SecurityConsole';
 import ChannelLogo from './components/ChannelLogo';
+import { collection, getDocs, doc, getDoc, setDoc, updateDoc, runTransaction } from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from './firebase';
 
 export default function App() {
   // Premium dark theme enabled permanently as requested
@@ -81,6 +85,48 @@ export default function App() {
     setVisibleCount(60);
   }, [searchQuery, selectedCategory, channelsTab]);
 
+  // Visitor tracking system (Firestore transactions / fallbacks)
+  const [visitorCount, setVisitorCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    const recordVisit = async () => {
+      const docRef = doc(db, 'stats', 'visitors');
+      try {
+        await runTransaction(db, async (transaction) => {
+          const docSnap = await transaction.get(docRef);
+          if (!docSnap.exists()) {
+            transaction.set(docRef, { count: 1 });
+            setVisitorCount(1);
+          } else {
+            const nextCount = (docSnap.data().count || 0) + 1;
+            transaction.update(docRef, { count: nextCount });
+            setVisitorCount(nextCount);
+          }
+        });
+      } catch (err) {
+        console.warn("Direct update fallback for stats because of rules or race condition...");
+        try {
+          const docSnap = await getDoc(docRef);
+          if (!docSnap.exists()) {
+            await setDoc(docRef, { count: 1 });
+            setVisitorCount(1);
+          } else {
+            const nextCount = (docSnap.data().count || 0) + 1;
+            await updateDoc(docRef, { count: nextCount });
+            setVisitorCount(nextCount);
+          }
+        } catch (innerErr) {
+          console.error("Visitor count tracking failed completely:", innerErr);
+          try {
+            handleFirestoreError(innerErr, OperationType.WRITE, 'stats/visitors');
+          } catch (e) {}
+        }
+      }
+    };
+
+    recordVisit();
+  }, []);
+
   // Favorites state loaded from localStorage
   const [favorites, setFavorites] = useState<string[]>(() => {
     try {
@@ -110,6 +156,28 @@ export default function App() {
         return [...prev, channelId];
       }
     });
+  };
+
+  const handleShareChannel = (ch: IPTVChannelClient, event: React.MouseEvent) => {
+    event.stopPropagation();
+    const shareUrl = `${window.location.origin}${window.location.pathname}?channel=${encodeURIComponent(ch.id)}`;
+    
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(shareUrl)
+        .then(() => {
+          triggerToast(
+            language === 'bn'
+              ? `লিঙ্ক কপি করা হয়েছে: ${ch.name} 🔗`
+              : `Link copied for ${ch.name}! 🔗`
+          );
+        })
+        .catch(err => {
+          console.error("Clipboard load failed:", err);
+          triggerToast(shareUrl);
+        });
+    } else {
+      triggerToast(shareUrl);
+    }
   };
 
   // Sync permanent dark theme with document root
@@ -410,11 +478,87 @@ export default function App() {
 
   const [unfilteredGroupedChannels, setUnfilteredGroupedChannels] = useState<IPTVChannelClient[]>([]);
 
-  // Automatic parallel direct fetching of sources
-  const loadDirectChannels = async () => {
+  // Load compiled channels instantly from Firebase Firestore to minimize latency
+  const loadChannelsFromFirebase = async (): Promise<boolean> => {
+    try {
+      const colRef = collection(db, 'channels');
+      const snapshot = await getDocs(colRef).catch(err => {
+        handleFirestoreError(err, OperationType.LIST, 'channels');
+      });
+      if (!snapshot) return false;
+
+      const list: IPTVChannelClient[] = [];
+      snapshot.forEach(doc => {
+        list.push(doc.data() as IPTVChannelClient);
+      });
+
+      if (list.length > 0) {
+        setUnfilteredGroupedChannels(list);
+        setStats({
+          totalChannels: list.length,
+          totalSources: IPTV_SOURCES.length,
+          lastUpdated: list[0]?.updatedAt 
+            ? new Date(list[0].updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.error("Direct Firestore load failed, trying API fallback proxy path...", err);
+      return false;
+    }
+  };
+
+  // Serve channel configs directly from fallback API route
+  const loadChannelsFromApi = async (): Promise<boolean> => {
+    try {
+      const response = await fetch('/api/channels');
+      if (!response.ok) throw new Error(`HTTP error ${response.status}`);
+      const data = await response.json();
+      if (data.success && data.channels && data.channels.length > 0) {
+        setUnfilteredGroupedChannels(data.channels);
+        setStats({
+          totalChannels: data.channels.length,
+          totalSources: data.sourceCount || IPTV_SOURCES.length,
+          lastUpdated: data.channels[0]?.updatedAt
+            ? new Date(data.channels[0].updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.error("Express cache route fallback failed:", err);
+      return false;
+    }
+  };
+
+  // Parallel raw fetching of primary playlists (ultimate client fallback and force-refresh)
+  const loadDirectChannels = async (forceDirect = false) => {
     if (isSyncing) return;
     setIsSyncing(true);
-    triggerToast(language === 'bn' ? 'সরাসরি IPTV সোর্স থেকে চ্যানেল লোড হচ্ছে...' : 'Fetching channels directly from raw sources...');
+
+    if (!forceDirect) {
+      triggerToast(language === 'bn' ? 'ফায়ারবেস ক্যাশ থেকে চ্যানেল লোড হচ্ছে...' : 'Loading pre-compiled database cache...');
+      
+      // Try database-cached loads first for near-instant latency
+      const firebaseLoaded = await loadChannelsFromFirebase();
+      if (firebaseLoaded) {
+        setIsSyncing(false);
+        triggerToast(language === 'bn' ? 'ফায়ারবেস ক্যাশ থেকে সফলভাবে লোড হয়েছে! ⚡' : 'Durable Firebase cache loaded instantly! ⚡');
+        return;
+      }
+
+      const apiLoaded = await loadChannelsFromApi();
+      if (apiLoaded) {
+        setIsSyncing(false);
+        triggerToast(language === 'bn' ? 'সার্ভার ক্যাশ থেকে সফলভাবে লোড হয়েছে! ⚡' : 'Server proxy cache loaded instantly! ⚡');
+        return;
+      }
+    }
+
+    triggerToast(language === 'bn' ? 'সরাসরি IPTV সোর্স থেকে চ্যানেল লোড হচ্ছে...' : 'Fetching directly from original sources...');
 
     const results = await Promise.all(
       IPTV_SOURCES.map(async (src) => {
@@ -457,10 +601,37 @@ export default function App() {
     setIsSyncing(false);
   };
 
-  // Load direct channels on mount
+  // Load from fast caches on startup
   useEffect(() => {
-    loadDirectChannels();
+    loadDirectChannels(false);
   }, []);
+
+  // Parse share links and deep-links on startup
+  useEffect(() => {
+    if (unfilteredGroupedChannels.length > 0) {
+      const params = new URLSearchParams(window.location.search);
+      const chParam = params.get('channel') || params.get('ch');
+      if (chParam) {
+        const decodedId = decodeURIComponent(chParam);
+        const match = unfilteredGroupedChannels.find(c => c.id === decodedId || c.name === decodedId);
+        if (match) {
+          setActiveChannel(match);
+          setCurrentView('tv');
+          setTimeout(() => {
+            const container = document.getElementById('video-container-root');
+            if (container) {
+              container.scrollIntoView({ behavior: 'smooth' });
+            }
+          }, 800);
+          triggerToast(
+            language === 'bn'
+              ? `শেয়ারকৃত চ্যানেল লোড হয়েছে: ${match.name} 📺`
+              : `Loaded shared channel stream: ${match.name} 📺`
+          );
+        }
+      }
+    }
+  }, [unfilteredGroupedChannels]);
 
   // Filter channels in-memory and dynamically trigger responsive view updates
   useEffect(() => {
@@ -478,6 +649,16 @@ export default function App() {
     if (selectedCategory && selectedCategory !== 'All') {
       results = results.filter(ch => ch.group === selectedCategory);
     }
+
+    // Prioritize Sports Channels first dynamically as requested, then sort alphabetically
+    results.sort((a, b) => {
+      const aIsSports = a.group === 'Sports' ? 1 : 0;
+      const bIsSports = b.group === 'Sports' ? 1 : 0;
+      if (aIsSports !== bIsSports) {
+        return bIsSports - aIsSports; // Sports channel comes first
+      }
+      return (a.name || '').localeCompare(b.name || '');
+    });
 
     setChannels(results);
   }, [unfilteredGroupedChannels, selectedCategory, searchQuery]);
@@ -502,7 +683,7 @@ export default function App() {
   }, [unfilteredGroupedChannels]);
 
   const handleManualSync = () => {
-    loadDirectChannels();
+    loadDirectChannels(true);
   };
 
   // Helper trigger for custom notification toasters
@@ -575,16 +756,16 @@ export default function App() {
           </div>
 
           {/* Right Header Navigation Controls Block */}
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center gap-1.5 sm:gap-3 flex-wrap justify-end">
             
             {/* Language Switcher Toggle */}
-            <div className="flex items-center bg-slate-900/85 p-0.5 rounded-xl border border-slate-800/80 shadow-sm">
+            <div className="flex items-center bg-slate-900/85 p-0.5 rounded-xl border border-slate-800/80 shadow-sm shrink-0">
               <button 
                 onClick={() => {
                   setLanguage('en');
                   triggerToast('Language set to English');
                 }}
-                className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-all duration-150 ${
+                className={`px-2 py-0.5 sm:px-2.5 sm:py-1 text-[9px] sm:text-[10px] font-black rounded-lg transition-all duration-150 ${
                   language === 'en' 
                     ? 'bg-blue-600 text-white shadow-sm' 
                     : 'text-slate-400 hover:text-slate-200'
@@ -597,7 +778,7 @@ export default function App() {
                   setLanguage('bn');
                   triggerToast('ভাষা পরিবর্তন করা হয়েছে: বাংলা');
                 }}
-                className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-all duration-150 ${
+                className={`px-2 py-0.5 sm:px-2.5 sm:py-1 text-[9px] sm:text-[10px] font-black rounded-lg transition-all duration-150 ${
                   language === 'bn' 
                     ? 'bg-blue-650 text-white shadow-sm' 
                     : 'text-slate-400 hover:text-slate-200'
@@ -607,9 +788,16 @@ export default function App() {
               </button>
             </div>
 
+            {/* Total Visitor Counter Badge */}
+            <div className="flex items-center space-x-1 px-2 py-0.5 sm:px-3 sm:py-1 bg-blue-950/25 rounded-full border border-blue-500/25 text-[10px] font-bold text-blue-400 shrink-0">
+              <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+              <span className="text-slate-400 font-mono text-[8px] sm:text-[9px] uppercase tracking-wider hidden min-[380px]:inline">{language === 'bn' ? 'ভিজিটর:' : 'VISITORS:'}</span>
+              <span className="font-mono tracking-tight text-[9px] sm:text-[10px]">{visitorCount !== null ? visitorCount.toLocaleString() : '...'}</span>
+            </div>
+
             {/* Live Indicator Pill Option (Image 2 style) */}
-            <div className="flex items-center space-x-1.5 px-3 py-1 bg-red-950/20 rounded-full border border-red-500/30 text-[10px] font-bold text-red-500 tracking-wider">
-              <span className="w-1.5 h-1.5 rounded-full bg-red-500 live-pulse"></span>
+            <div className="hidden min-[430px]:flex items-center space-x-1 px-2 py-0.5 sm:px-3 sm:py-1 bg-red-950/20 rounded-full border border-red-500/30 text-[9px] sm:text-[10px] font-bold text-red-500 tracking-wider shrink-0">
+              <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-red-500 live-pulse"></span>
               <span>LIVE</span>
             </div>
 
@@ -781,13 +969,27 @@ export default function App() {
                 <h3 className="text-white text-base sm:text-xl font-bold tracking-tight">
                   {language === 'bn' ? 'কোপা ও ইউরো লাইভ চ্যাম্পিয়নশিপ স্পেশাল চ্যানেল' : 'Copa & Euro Live Championships Special Channel'}
                 </h3>
-                <p className="text-[11px] text-blue-100 opacity-90 font-light leading-snug">
+                <p className="text-[11px] text-blue-105 opacity-90 font-light leading-snug">
                   {language === 'bn' 
                     ? 'স্ট্রিম শুরু করতে নিচের কুইক পোর্টাল বা টিভি চ্যানেল ট্যাব ব্যবহার করুন।' 
                     : 'Switch to Channels tab or click on any popular stream below to start broadcasting.'}
                 </p>
               </div>
             </div>
+
+            {/* Interactive Live Sports Matches Today Scoreboard */}
+            <LiveSportsHub 
+              channels={unfilteredGroupedChannels}
+              language={language}
+              onSelectChannel={(ch) => {
+                setActiveChannel(ch);
+                const container = document.getElementById('video-container-root');
+                if (container) {
+                  container.scrollIntoView({ behavior: 'smooth' });
+                }
+                triggerToast(language === 'bn' ? `${ch.name} স্ট্রিম লোড হচ্ছে...` : `Tuning in to ${ch.name}...`);
+              }}
+            />
 
             {/* Preferred Favorites Panel */}
             <div className="space-y-3">
@@ -1158,22 +1360,32 @@ export default function App() {
                         </button>
                       </div>
 
-                      <button 
-                        onClick={() => {
-                          setActiveChannel(ch);
-                          const container = document.getElementById('video-container-root');
-                          if (container) { container.scrollIntoView({ behavior: 'smooth' }); }
-                        }}
-                        className={`w-full text-center py-2 rounded-xl text-[10px] font-bold tracking-wider duration-150 uppercase transition cursor-pointer select-none ${
-                          isPlaying 
-                            ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow' 
-                            : 'bg-slate-100 text-slate-700 dark:bg-[#1b253b] dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#233252]'
-                        }`}
-                      >
-                        {isPlaying 
-                          ? (language === 'bn' ? 'চলছে' : 'Streaming') 
-                          : (language === 'bn' ? 'স্ট্রিম দেখুন' : 'Watch')}
-                      </button>
+                      <div className="flex items-center space-x-1.5 mt-2">
+                        <button 
+                          onClick={() => {
+                            setActiveChannel(ch);
+                            const container = document.getElementById('video-container-root');
+                            if (container) { container.scrollIntoView({ behavior: 'smooth' }); }
+                          }}
+                          className={`flex-1 text-center py-2 rounded-xl text-[10px] font-bold tracking-wider duration-150 uppercase transition cursor-pointer select-none ${
+                            isPlaying 
+                              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow' 
+                              : 'bg-slate-105 text-slate-700 dark:bg-[#1b253b] dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#233252]'
+                          }`}
+                        >
+                          {isPlaying 
+                            ? (language === 'bn' ? 'চলছে' : 'Streaming') 
+                            : (language === 'bn' ? 'স্ট্রিম দেখুন' : 'Watch')}
+                        </button>
+                        
+                        <button
+                          onClick={(e) => handleShareChannel(ch, e)}
+                          className="px-2.5 py-2 rounded-xl bg-slate-105 text-slate-500 hover:text-blue-500 dark:bg-[#1b253b] dark:text-slate-300 dark:hover:text-blue-400 border border-slate-200 dark:border-slate-800 hover:border-blue-500/35 transition duration-150 cursor-pointer select-none shrink-0"
+                          title={language === 'bn' ? 'চ্যানেল লিংক শেয়ার করুন' : 'Share Channel Link'}
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -1211,7 +1423,7 @@ export default function App() {
                 {language === 'bn' ? 'সমস্ত লাইভ ক্যাটাগরি' : 'All Live Categories'}
               </h3>
               <p className="text-[10px] text-slate-400 uppercase tracking-widest mt-0.5">
-                {language === 'bn' ? 'আপনার প্রিয় ঘরানা বাছুন' : 'Select streaming genre'}
+                {language === 'bn' ? 'আপনার প্রিয় ক্যাটাগরি বাছুন' : 'Select streaming category'}
               </p>
             </div>
 
@@ -1283,7 +1495,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3.5 rounded-xl bg-white dark:bg-[#0b1022] border border-slate-200 dark:border-slate-900/60 font-sans">
                 <span className="text-[9px] uppercase text-slate-500 font-bold block">{language === 'bn' ? 'মোট টিভি চ্যানেল' : 'Total Channels'}</span>
                 <span className="text-lg font-extrabold text-blue-600 dark:text-blue-400">{stats.totalChannels}</span>
@@ -1291,6 +1503,10 @@ export default function App() {
               <div className="p-3.5 rounded-xl bg-white dark:bg-[#0b1022] border border-slate-200 dark:border-slate-900/60 font-sans">
                 <span className="text-[9px] uppercase text-slate-500 font-bold block">{language === 'bn' ? 'সংযুক্ত হোস্ট' : 'Host Servers'}</span>
                 <span className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">{stats.totalSources}</span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#0b1022] border border-slate-200 dark:border-slate-900/60 font-sans">
+                <span className="text-[9px] uppercase text-slate-500 font-bold block">{language === 'bn' ? 'মোট ভিজিটর' : 'Total Visitors'}</span>
+                <span className="text-lg font-extrabold text-amber-500">{visitorCount !== null ? visitorCount.toLocaleString() : '...'}</span>
               </div>
               <div className="p-3.5 rounded-xl bg-white dark:bg-[#0b1022] border border-slate-200 dark:border-slate-900/60 font-sans truncate">
                 <span className="text-[9px] uppercase text-slate-500 font-bold block">{language === 'bn' ? 'শেষ আপডেট' : 'Last Patch'}</span>
@@ -1346,7 +1562,7 @@ export default function App() {
           >
             <Grid className={`w-4.5 h-4.5 ${currentView === 'categories' ? 'text-blue-500' : ''}`} />
             <span className={`text-[9px] font-bold tracking-wide mt-1 uppercase ${currentView === 'categories' ? 'text-blue-500' : ''}`}>
-              {language === 'bn' ? 'ক্যাটাগরি' : 'GENRES'}
+              {language === 'bn' ? 'ক্যাটাগরি' : 'CATEGORIES'}
             </span>
           </button>
 

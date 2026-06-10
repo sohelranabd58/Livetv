@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { Play, Pause, Volume2, VolumeX, Maximize, RotateCcw, AlertTriangle, ShieldCheck, HelpCircle, Activity } from 'lucide-react';
+import { Play, Pause, Volume2, VolumeX, Maximize, RotateCcw, AlertTriangle, ShieldCheck, HelpCircle, Activity, Zap } from 'lucide-react';
 import { IPTVChannelClient } from '../types';
 import ChannelLogo from './ChannelLogo';
 
@@ -26,6 +26,23 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
   const [watermarkPos, setWatermarkPos] = useState({ top: '30%', left: '40%' });
   const [stats, setStats] = useState({ speedKbps: 0, buffer: 0, level: 'Auto' });
   const hlsInstanceRef = useRef<Hls | null>(null);
+
+  // New states for multi-server failure / buffering detection and automatic suggesting
+  const [currentServerIndex, setCurrentServerIndex] = useState(0);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [bufferingTime, setBufferingTime] = useState(0);
+  const [showServerSuggestion, setShowServerSuggestion] = useState(false);
+  const [suggestionCountdown, setSuggestionCountdown] = useState(5);
+
+  // Reset states on channel change
+  useEffect(() => {
+    if (!channel) return;
+    setCurrentServerIndex(0);
+    setIsBuffering(false);
+    setBufferingTime(0);
+    setShowServerSuggestion(false);
+    setSuggestionCountdown(5);
+  }, [channel]);
 
   // Periodic floating watermark movement to prevent static capture cropping
   useEffect(() => {
@@ -54,14 +71,18 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
   };
 
   // Securely resolve dynamic stream link
-  const resolveChannelStream = async (targetChannel: IPTVChannelClient) => {
+  const resolveChannelStream = async (targetChannel: IPTVChannelClient, serverIdx: number) => {
     setIsLoading(true);
     setErrorMsg(null);
     setResolvedUrl('');
 
+    // Determine the safe stream token or direct URL for our target server index
+    const activeServer = targetChannel.servers && targetChannel.servers[serverIdx];
+    const token = activeServer ? activeServer.streamToken : targetChannel.streamToken;
+
     // If stream token is a direct URL, play it directly with zero latency
-    if (targetChannel.streamToken && (targetChannel.streamToken.startsWith('http://') || targetChannel.streamToken.startsWith('https://'))) {
-      setResolvedUrl(targetChannel.streamToken);
+    if (token && (token.startsWith('http://') || token.startsWith('https://'))) {
+      setResolvedUrl(token);
       setIsLoading(false);
       return;
     }
@@ -71,7 +92,7 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          tokenId: targetChannel.streamToken
+          tokenId: token
         })
       });
 
@@ -99,17 +120,17 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
     }
   };
 
-  // Build stream lifecycle when channel changes or resolved URL changes
+  // Build stream lifecycle when channel changes or server changes
   useEffect(() => {
     if (!channel) return;
 
-    // Trigger secure link lookup
-    resolveChannelStream(channel);
+    // Trigger secure link lookup for current server index
+    resolveChannelStream(channel, currentServerIndex);
 
     return () => {
       destructHls();
     };
-  }, [channel]);
+  }, [channel, currentServerIndex]);
 
   // Video render effect
   useEffect(() => {
@@ -215,6 +236,63 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
     };
   }, [resolvedUrl]);
 
+  // Buffer monitoring timer effect
+  useEffect(() => {
+    if (!channel) return;
+    
+    const isPlaybackInterrupted = isLoading || isBuffering || !!errorMsg;
+    if (!isPlaybackInterrupted) {
+      setBufferingTime(0);
+      setShowServerSuggestion(false);
+      return;
+    }
+
+    // Every second of active buffering, increase cumulative lag score
+    const interval = setInterval(() => {
+      setBufferingTime(prev => {
+        const nextTime = prev + 1;
+        // If playback is stuck/buffering for 5 seconds and alternate servers exist
+        if (nextTime >= 5 && channel.servers && channel.servers.length > 1) {
+          setShowServerSuggestion(true);
+        }
+        return nextTime;
+      });
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isLoading, isBuffering, errorMsg, channel]);
+
+  // Autoplay/Switch countdown timer
+  useEffect(() => {
+    if (!showServerSuggestion) {
+      setSuggestionCountdown(5);
+      return;
+    }
+
+    const countdownTimer = setInterval(() => {
+      setSuggestionCountdown(prev => {
+        if (prev <= 1) {
+          clearInterval(countdownTimer);
+          // Load next server!
+          handleSwitchToNextServer();
+          return 5;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(countdownTimer);
+  }, [showServerSuggestion]);
+
+  const handleSwitchToNextServer = () => {
+    if (!channel || !channel.servers || channel.servers.length <= 1) return;
+    const nextIdx = (currentServerIndex + 1) % channel.servers.length;
+    setCurrentServerIndex(nextIdx);
+    setShowServerSuggestion(false);
+    setBufferingTime(0);
+    setErrorMsg(null);
+  };
+
   const destructHls = () => {
     if (hlsInstanceRef.current) {
       hlsInstanceRef.current.destroy();
@@ -273,7 +351,7 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
 
   const handleRefresh = () => {
     if (channel) {
-      resolveChannelStream(channel);
+      resolveChannelStream(channel, currentServerIndex);
     }
   };
 
@@ -294,6 +372,10 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
             className="w-full h-full object-contain pointer-events-none"
             playsInline
             onClick={handlePlayPause}
+            onWaiting={() => setIsBuffering(true)}
+            onPlaying={() => setIsBuffering(false)}
+            onStalled={() => setIsBuffering(true)}
+            onCanPlay={() => setIsBuffering(false)}
             onVolumeChange={() => {
               if (videoRef.current) {
                 setVolume(videoRef.current.volume);
@@ -361,17 +443,57 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
           </div>
         )}
 
+        {/* Buffering Server Switch Suggestion Toast Overlay */}
+        {showServerSuggestion && channel?.servers && channel.servers.length > 1 && (
+          <div className="absolute bottom-16 left-4 right-4 bg-slate-950/95 border border-amber-500/30 p-3.5 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 z-30 shadow-2xl backdrop-blur">
+            <div className="flex items-start space-x-2.5">
+              <div className="w-8 h-8 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-500 shrink-0">
+                <AlertTriangle className="w-4 h-4 animate-pulse" />
+              </div>
+              <div className="text-left">
+                <p className="text-xs font-bold text-amber-200">
+                  {language === 'bn' ? 'স্ট্রিমিং বাফার বা ধীরগতি সনাক্ত করা হয়েছে!' : 'Slow playback or buffering detected!'}
+                </p>
+                <p className="text-[10px] text-slate-300 mt-0.5 max-w-xs leading-normal">
+                  {language === 'bn' 
+                    ? `সার্ভার ${(currentServerIndex + 1) % channel.servers.length + 1}-এ স্থানাস্তর করা হচ্ছে ${suggestionCountdown} সেকেন্ডে...`
+                    : `Switching to Backup Server ${(currentServerIndex + 1) % channel.servers.length + 1} in ${suggestionCountdown}s...`}
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex items-center space-x-2 shrink-0 self-end sm:self-auto">
+              <button
+                onClick={() => {
+                  setShowServerSuggestion(false);
+                  setBufferingTime(0); // Snooze/Suppress
+                }}
+                className="px-2.5 py-1.5 rounded-lg text-[10px] uppercase font-bold text-slate-400 hover:text-white duration-150 bg-slate-900 border border-slate-800"
+              >
+                {language === 'bn' ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button
+                onClick={handleSwitchToNextServer}
+                className="px-3.5 py-1.5 rounded-lg text-[10px] uppercase font-black text-slate-950 duration-150 bg-amber-400 hover:bg-amber-300 shadow shadow-amber-500/25 flex items-center space-x-1 cursor-pointer"
+              >
+                <Zap className="w-3 h-3 fill-slate-950" />
+                <span>{language === 'bn' ? 'সার্ভার পরিবর্তন করুন' : 'Switch Now'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Top Channel Title Bar (Only shows when playing and overlays) */}
         {channel && isPlaying && (
           <div className="absolute top-0 left-0 right-0 p-4 bg-gradient-to-b from-black/80 to-transparent flex items-center justify-between opacity-0 hover:opacity-100 focus-within:opacity-100 duration-300 z-10 font-sans">
             <div className="flex items-center space-x-3">
               <ChannelLogo name={channel.name} logoUrl={channel.logo} className="w-8 h-8 font-extrabold" />
-              <div>
+              <div className="text-left">
                 <h4 className="text-white text-xs font-semibold tracking-wide truncate max-w-xs">{channel.name}</h4>
                 <div className="flex items-center space-x-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 live-pulse"></span>
                   <span className="text-[9px] uppercase tracking-wider font-mono text-slate-400">
-                    {language === 'bn' ? 'লাইভ ফিড' : 'LIVE FEED'}
+                    {language === 'bn' ? `লাইভ ফিড (সার্ভার ${currentServerIndex + 1})` : `LIVE FEED (SERVER ${currentServerIndex + 1})`}
                   </span>
                 </div>
               </div>
@@ -447,6 +569,47 @@ export default function CustomPlayer({ channel, language = 'en' }: CustomPlayerP
         )}
 
       </div>
+
+      {/* Dynamic Mirror/Backup Server Selector */}
+      {channel && channel.servers && channel.servers.length > 1 && (
+        <div className="mt-3 bg-[#0a0f1d] p-3 rounded-2xl border border-slate-900 flex flex-col space-y-2">
+          <div className="flex items-center space-x-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+            <span className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 font-mono">
+              {language === 'bn' ? 'বিকল্প সার্ভার মিরর তালিকা (অটো-স্যুইচ সক্রিয়)' : 'Redundant Server Streams available (Auto-Switch Active)'}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {channel.servers.map((srv, idx) => {
+              const isActive = currentServerIndex === idx;
+              return (
+                <button
+                  key={`srv-btn-${srv.id}`}
+                  onClick={() => {
+                    setCurrentServerIndex(idx);
+                    setErrorMsg(null);
+                    setBufferingTime(0);
+                    setShowServerSuggestion(false);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-[10px] font-bold tracking-tight duration-150 border flex items-center space-x-1.5 cursor-pointer ${
+                    isActive
+                      ? 'bg-blue-600/15 text-blue-400 border-blue-500/40 shadow-sm shadow-blue-500/5'
+                      : 'bg-slate-900/40 hover:bg-slate-900 text-slate-400 border-slate-800/80 hover:border-slate-700'
+                  }`}
+                >
+                  <Activity className={`w-3 h-3 ${isActive ? 'text-blue-400 live-pulse' : 'text-slate-500'}`} />
+                  <span>
+                    {language === 'bn' ? `সার্ভার ${idx + 1}` : `Server ${idx + 1}`}
+                  </span>
+                  <span className="text-[8px] opacity-60 font-medium">
+                    ({srv.sourceName.replace('Mrgify', 'M').replace('Ashik4u', 'A').replace('Running', 'R').substring(0, 10)})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
     </div>
   );

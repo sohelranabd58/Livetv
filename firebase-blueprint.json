@@ -1,0 +1,42 @@
+{
+  "entities": {
+    "channel": {
+      "title": "IPTV Channel",
+      "description": "Cached BDIX and international live TV channels loaded from playlist sources.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "logo": { "type": "string" },
+        "group": { "type": "string" },
+        "sourceId": { "type": "string" },
+        "streamToken": { "type": "string" },
+        "servers": {
+          "type": "array",
+          "description": "Redundant backup servers for this channel"
+        },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "logo", "group", "streamToken"]
+    },
+    "stats": {
+      "title": "Visitor Statistics",
+      "description": "Consolidated statistics for visitor counts.",
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer" }
+      },
+      "required": ["count"]
+    }
+  },
+  "firestore": {
+    "/channels/{channelId}": {
+      "schema": "channel",
+      "description": "List of compiled IPTV channels for instant front-end rendering."
+    },
+    "/stats/{docId}": {
+      "schema": "stats",
+      "description": "General application statistics like visitor counts."
+    }
+  }
+}
