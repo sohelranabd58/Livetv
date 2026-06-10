@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+Disallow: /logs/
+
+# High ranking indexing optimization
+Sitemap: https://bufferfreetv.pp.ua/sitemap.xml

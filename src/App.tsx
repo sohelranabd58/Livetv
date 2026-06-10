@@ -29,6 +29,7 @@ import CustomPlayer from './components/CustomPlayer';
 import LiveSportsHub from './components/LiveSportsHub';
 import SecurityConsole from './components/SecurityConsole';
 import ChannelLogo from './components/ChannelLogo';
+import BrandLogo from './components/BrandLogo';
 import { collection, getDocs, doc, getDoc, setDoc, updateDoc, runTransaction } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
@@ -72,6 +73,7 @@ export default function App() {
 
   // Drawer / overlay toggle states
   const [isCategoryDrawerOpen, setIsCategoryDrawerOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Tab/filter state for the All Channels list: 'all' | 'favorites' | 'featured' | 'others'
@@ -126,6 +128,81 @@ export default function App() {
 
     recordVisit();
   }, []);
+
+  // Dynamic On-Page SEO meta-tag updates for high-ranking indexing
+  useEffect(() => {
+    let optimalTitle = '';
+    let optimalDesc = '';
+    
+    if (activeChannel) {
+      if (language === 'bn') {
+        optimalTitle = `অনলাইন লাইভ স্ট্রিম করুন: ${activeChannel.name} - BufferFree BDIX IPTV`;
+        optimalDesc = `খুব সহজেই বাফার ছাড়া দেখুন ${activeChannel.name} লাইভ স্ট্রিমিং আমাদের হাই-স্পিড বিডিআইএক্স পোর্টালে।`;
+      } else {
+        optimalTitle = `Watch Live: ${activeChannel.name} Stream - BufferFree IPTV`;
+        optimalDesc = `Stream ${activeChannel.name} live on BufferFree TV with ultra high-speed BDIX caching. 100% free with no lags.`;
+      }
+    } else {
+      switch (currentView) {
+        case 'tv':
+          optimalTitle = language === 'bn' 
+            ? 'সকল লাইভ টিভি চ্যানেল ও ক্যাটাগরি - BufferFree BDIX TV' 
+            : 'Explore All Live TV Channels & Streams - BufferFree IPTV';
+          optimalDesc = language === 'bn'
+            ? 'জিটিভি, টি স্পোর্টস সহ দেশের সকল জনপ্রিয় টিভি চ্যানেল লাইভ দেখুন সম্পূর্ণ বাফার ছাড়া।'
+            : 'Browse premium live television channels, sports broadcasts, and global news streaming servers.';
+          break;
+        case 'categories':
+          optimalTitle = language === 'bn'
+            ? 'সবচেয়ে বড় টিভি স্ট্রিম ক্যাটাগরি লিস্ট - BufferFree Live'
+            : 'IPTV Streaming Categories & Genres - BufferFree Live';
+          optimalDesc = language === 'bn'
+            ? 'খেলাধুলা, বিনোদন, খবর এবং সিনেমা সহ আপনার পছন্দের সমস্ত স্ট্রিম ক্যাটাগরি সিলেক্ট করুন।'
+            : 'Select from clean channels sorted by categories: Live Sports, News, Entertainment, Movie feeds.';
+          break;
+        case 'logs':
+          optimalTitle = language === 'bn'
+            ? 'লাইভ গেটওয়ে সার্ভার ও পিং স্ট্যাটাস মনিটর'
+            : 'Node Latency Logs & Secure Server Performance';
+          optimalDesc = language === 'bn'
+            ? 'রিয়েল-টাইম আইপিটিভি সোর্স নোড ল্যাটেন্সি এবং গেটওয়ে আইপি অ্যাক্টিভিটি ট্র্যাক করুন।'
+            : 'Monitor real-time host nodes response speeds, latency updates, and secured proxy connection statuses.';
+          break;
+        case 'home':
+        default:
+          optimalTitle = language === 'bn'
+            ? 'বাফারফ্রি লাইভ টিভি ও স্পোর্টস পোর্টাল - BDIX Live TV & Sports'
+            : 'BufferFree TV - Watch BDIX Live TV & Sports Buffer-Free';
+          optimalDesc = language === 'bn'
+            ? 'বাফারফ্রি টিভি হলো দেশের সেরা স্পোর্টস ও লাইভ টিভি পোর্টাল। ক্রিকেট, টি স্পোর্টস, জিটিভি লাইভ একদম বাফার ছাড়া উপভোগ করুন।'
+            : 'BufferFree TV is the premier live sports schedule and IPTV site. Experience lag-free streams with instant BDIX optimization.';
+          break;
+      }
+    }
+
+    // Apply document title
+    document.title = optimalTitle;
+
+    // Apply document meta-description dynamically
+    const metaDescription = document.querySelector('meta[name="description"]');
+    if (metaDescription) {
+      metaDescription.setAttribute('content', optimalDesc);
+    }
+    
+    // Update Open Graph tag titles & descriptions dynamically for perfect sharing on Social Platforms (Facebook, Telegram)
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) ogTitle.setAttribute('content', optimalTitle);
+
+    const ogDesc = document.querySelector('meta[property="og:description"]');
+    if (ogDesc) ogDesc.setAttribute('content', optimalDesc);
+
+    const twitterTitle = document.querySelector('meta[property="twitter:title"]');
+    if (twitterTitle) twitterTitle.setAttribute('content', optimalTitle);
+
+    const twitterDesc = document.querySelector('meta[property="twitter:description"]');
+    if (twitterDesc) twitterDesc.setAttribute('content', optimalDesc);
+
+  }, [activeChannel, currentView, language]);
 
   // Favorites state loaded from localStorage
   const [favorites, setFavorites] = useState<string[]>(() => {
@@ -746,9 +823,9 @@ export default function App() {
           
           {/* Circular Play Button Logo Brand */}
           <div className="flex items-center space-x-3 cursor-pointer" onClick={() => { setSelectedCategory('All'); setSearchQuery(''); }}>
-            <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 via-[#0051ff] to-indigo-600 shadow-md shadow-blue-500/30 flex items-center justify-center text-white transform hover:scale-105 duration-200 relative overflow-hidden group">
-               <span className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition duration-200"></span>
-              <Play className="w-4 h-4 fill-white ml-0.5 relative z-10" />
+            <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800/80 shadow-md shadow-slate-950/50 flex items-center justify-center transform hover:scale-105 duration-200 relative overflow-hidden group">
+               <span className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition duration-200"></span>
+               <BrandLogo variant="neon" size={38} />
             </div>
             <span className="text-xl font-extrabold tracking-tight font-sans text-white flex items-center gap-1 leading-none">
               Buffer<span className="bg-gradient-to-r from-blue-600 via-[#0051ff] to-indigo-600 bg-clip-text text-transparent font-black">Free</span>
@@ -800,6 +877,16 @@ export default function App() {
               <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-red-500 live-pulse"></span>
               <span>LIVE</span>
             </div>
+
+            {/* Elegant Global Share App Button */}
+            <button
+              onClick={() => setIsShareModalOpen(true)}
+              className="flex items-center space-x-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110 active:scale-95 text-white text-[9px] sm:text-[10px] font-bold rounded-full transition-all duration-150 shadow-sm shadow-blue-500/10 cursor-pointer shrink-0"
+              title={language === 'bn' ? 'অ্যাপস শেয়ার করুন' : 'Share App'}
+            >
+              <Share2 className="w-3 h-3" />
+              <span>{language === 'bn' ? 'শেয়ার' : 'SHARE'}</span>
+            </button>
 
           </div>
 
@@ -1673,6 +1760,152 @@ export default function App() {
                   </div>
                 );
               })}
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* -------------------- BOTTOM MODAL SHEET DRAWER FOR SHARING & EMBED COOPERATIONS -------------------- */}
+      {isShareModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          {/* Black backdrop fading overlay */}
+          <div 
+            onClick={() => setIsShareModalOpen(false)}
+            className="absolute inset-0 bg-black/80 backdrop-blur-xs transition-opacity duration-300"
+          ></div>
+
+          {/* Share Drawer Card Design */}
+          <div className="w-full max-w-lg rounded-t-3xl p-6 pb-9 border-t border-slate-900 bg-[#0f172a] text-white z-10 transition-transform duration-300 shadow-2xl relative">
+            
+            {/* Top decorative slider bar handle */}
+            <div className="w-12 h-1.5 rounded-full mx-auto mb-5 bg-slate-800"></div>
+
+            {/* Header Layout with our Brand Logo Monogram */}
+            <div className="flex items-center justify-between mb-6 border-b pb-4 border-slate-800 font-sans">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center">
+                  <BrandLogo size={36} variant="gold" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold tracking-tight text-white leading-tight">
+                    {language === 'bn' ? 'শেয়ার করুন ও সাপোর্ট দিন' : 'Share & Support Us'}
+                  </h3>
+                  <p className="text-[10px] text-slate-400 uppercase tracking-widest mt-0.5 font-mono">
+                    {language === 'bn' ? 'বন্ধুদের সাথে আমাদের IPTV লিঙ্ক শেয়ার করুন' : 'Spread the word about BufferFree IPTV'}
+                  </p>
+                </div>
+              </div>
+
+              {/* [X] Close button */}
+              <button 
+                onClick={() => setIsShareModalOpen(false)}
+                className="p-1.5 rounded-full transition duration-150 flex items-center justify-center bg-slate-900 hover:bg-slate-800 text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Core Message & Live Brand Card (Showing the logo in grand style) */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-[#0c142b] to-[#070b16] border border-slate-800/80 mb-6 flex items-center space-x-4 relative overflow-hidden group">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/5 rounded-full filter blur-xl group-hover:scale-125 duration-700 pointer-events-none"></div>
+              
+              <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800/60 p-1 shrink-0 flex items-center justify-center shadow-lg">
+                <BrandLogo size={58} variant="neon" />
+              </div>
+
+              <div className="flex-1 space-y-1">
+                <h4 className="text-sm font-black text-white">BufferFree Live TV Portal</h4>
+                <p className="text-[11px] text-slate-400 leading-snug">
+                  {language === 'bn' 
+                    ? '১০০% বাফার ছাড়া খেলাধুলা, খবর এবং বিনোদন টিভি চ্যানেল স্ট্রিম করার সবচেয়ে বড় সোর্স।' 
+                    : 'Watch ultimate live sports, news & entertainment channels buffer-free with BDIX caching.'}
+                </p>
+                <div className="text-[10px] font-mono font-bold text-blue-400">https://bufferfreetv.pp.ua/</div>
+              </div>
+            </div>
+
+            {/* Grid of sharing options */}
+            <div className="grid grid-cols-4 gap-3 text-center mb-6 font-sans">
+              
+              {/* Option 1: Facebook */}
+              <a 
+                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent('https://bufferfreetv.pp.ua/')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => triggerToast(language === 'bn' ? 'ফেসবুকে শেয়ার উইন্ডো ওপেন হচ্ছে...' : 'Opening Facebook sharing portal...')}
+                className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#1877f2]/10 hover:bg-[#1877f2]/20 border border-[#1877f2]/20 hover:border-[#1877f2]/40 transition duration-150 group cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-full bg-[#1877f2] text-white flex items-center justify-center text-lg mb-2 shadow-md">
+                  <span className="font-extrabold font-sans">f</span>
+                </div>
+                <span className="text-[11px] font-bold text-slate-200">Facebook</span>
+              </a>
+
+              {/* Option 2: WhatsApp */}
+              <a 
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent('BufferFree Live TV Portal - Watch T Sports, GTV, and matches completely buffer-free ⚡! Try here: https://bufferfreetv.pp.ua/')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => triggerToast(language === 'bn' ? 'হোয়াটসঅ্যাপে শেয়ার উইন্ডো ওপেন হচ্ছে...' : 'Opening WhatsApp sharing...')}
+                className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#25d366]/10 hover:bg-[#25d366]/20 border border-[#25d366]/20 hover:border-[#25d366]/40 transition duration-150 group cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-full bg-[#25d366] text-white flex items-center justify-center text-sm mb-2 shadow-md">
+                  <Zap className="w-4 h-4 fill-white animate-pulse" />
+                </div>
+                <span className="text-[11px] font-bold text-slate-200">WhatsApp</span>
+              </a>
+
+              {/* Option 3: Telegram */}
+              <a 
+                href={`https://t.me/share/url?url=${encodeURIComponent('https://bufferfreetv.pp.ua/')}&text=${encodeURIComponent('BufferFree live TV portal. Watching live cricket & T Sports live bufferless!')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => triggerToast(language === 'bn' ? 'টেলিগ্রামে শেয়ার উইন্ডো ওপেন হচ্ছে...' : 'Opening Telegram sharing...')}
+                className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#0088cc]/10 hover:bg-[#0088cc]/20 border border-[#0088cc]/20 hover:border-[#0088cc]/40 transition duration-150 group cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-full bg-[#0088cc] text-white flex items-center justify-center text-sm mb-2 shadow-md">
+                  <Share2 className="w-4 h-4 text-white" />
+                </div>
+                <span className="text-[11px] font-bold text-slate-200">Telegram</span>
+              </a>
+
+              {/* Option 4: Twitter / X */}
+              <a 
+                href={`https://twitter.com/intent/tweet?url=${encodeURIComponent('https://bufferfreetv.pp.ua/')}&text=${encodeURIComponent('Stream sports, cricket, news & BDIX live TV channels buffer-free!')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => triggerToast(language === 'bn' ? 'টুইটারে শেয়ার উইন্ডো ওপেন হচ্ছে...' : 'Opening X / Twitter sharing...')}
+                className="flex flex-col items-center justify-center p-3 rounded-2xl bg-black hover:bg-slate-900 border border-slate-800 hover:border-slate-700 transition duration-150 group cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-full bg-slate-950 text-white flex items-center justify-center text-xs mb-2 font-black shadow-md border border-slate-800">
+                  X
+                </div>
+                <span className="text-[11px] font-bold text-slate-200 font-sans">Twitter / X</span>
+              </a>
+
+            </div>
+
+            {/* Quick manual copy option */}
+            <div className="space-y-2">
+              <label className="text-[11px] font-bold text-slate-400 block">{language === 'bn' ? 'অরিজিনাল লিঙ্ক কপি করুন:' : 'Copy Direct Share Link:'}</label>
+              <div className="flex bg-slate-950 p-1.5 rounded-2xl border border-slate-800 items-center justify-between">
+                <span className="text-[11px] text-slate-300 font-mono pl-2 truncate select-all">https://bufferfreetv.pp.ua/</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (navigator.clipboard) {
+                      navigator.clipboard.writeText('https://bufferfreetv.pp.ua/')
+                        .then(() => triggerToast(language === 'bn' ? 'লিঙ্ক কপি করা হয়েছে! 🔗' : 'Link copied to clipboard! 🔗'));
+                    } else {
+                      triggerToast('https://bufferfreetv.pp.ua/');
+                    }
+                  }}
+                  className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-115 rounded-xl text-xs font-black text-white active:scale-95 duration-100 transition whitespace-nowrap cursor-pointer"
+                >
+                  {language === 'bn' ? 'কপি লিঙ্ক' : 'Copy Link'}
+                </button>
+              </div>
             </div>
 
           </div>
