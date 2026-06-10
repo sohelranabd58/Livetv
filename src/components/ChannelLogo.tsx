@@ -88,7 +88,7 @@ export default function ChannelLogo({ name, logoUrl, className = 'w-12 h-12' }: 
     <div className={`${className} shrink-0 bg-white p-1 rounded-xl flex items-center justify-center border border-slate-200/15 overflow-hidden shadow-sm relative group`}>
       <img
         src={getProxiedUrl(logoUrl!)}
-        alt=""
+        alt={`${cleanName} live stream logo - BufferFree IPTV`}
         className="w-full h-full object-contain max-w-full max-h-full"
         referrerPolicy="no-referrer"
         onError={() => setImgError(true)}

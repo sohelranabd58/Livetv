@@ -257,6 +257,25 @@ export default function App() {
     }
   };
 
+  const handleKeywordTagClick = (keyword: string) => {
+    setCurrentView('tv');
+    setSelectedCategory('All');
+    setSearchQuery(keyword);
+    // Smooth scroll to search results input area
+    const inputEl = document.querySelector('input[type="text"]');
+    if (inputEl) {
+      inputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      const container = document.getElementById('video-container-root') || document.body;
+      container.scrollIntoView({ behavior: 'smooth' });
+    }
+    triggerToast(
+      language === 'bn'
+        ? `খোঁজা হচ্ছে: "${keyword}" 🔍`
+        : `Searching for: "${keyword}" 🔍`
+    );
+  };
+
   // Sync permanent dark theme with document root
   useEffect(() => {
     localStorage.setItem('theme', 'dark');
@@ -1027,7 +1046,9 @@ export default function App() {
                     {language === 'bn' ? 'বিশ্বকাপ স্পেকটাকুলার' : 'WORLD CUP SPECTACULAR'}
                   </span>
                   <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight leading-none uppercase">
-                    {language === 'bn' ? 'আপনার লাইভ দল ও তারকাদের সমর্থন করুন' : 'SUPPORT YOUR LIVE TEAMS & HEROES'}
+                    {language === 'bn' 
+                      ? 'বাফারফ্রি লাইভ টিভি ও স্পোর্টস - Watch BDIX IPTV, Sports & Bangla Live TV' 
+                      : 'BufferFree Live TV - Watch BDIX IPTV, Sports & Live Cricket Free'}
                   </h1>
                   <p className="text-xs text-slate-300 leading-normal">
                     {language === 'bn' 
@@ -1278,6 +1299,18 @@ export default function App() {
         {/* VIEW 2: ALL TV PLAYLISTS */}
         {currentView === 'tv' && (
           <div className="space-y-5 animate-fade-in">
+            {/* SEO Headers Grid */}
+            <div className={`p-5 rounded-3xl border ${isDarkMode ? 'bg-[#0b1022] border-slate-900/60' : 'bg-white border-slate-200/50'} space-y-1`}>
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                {language === 'bn' ? 'সকল লাইভ টিভি চ্যানেল ও BDIX আইপিটিভি প্লেলিস্ট' : 'All Live TV Channels & BDIX IPTV Playlists'}
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-sans">
+                {language === 'bn' 
+                  ? 'জিটিভি, টি স্পোর্টস সহ দেশের সকল জনপ্রিয় স্পোর্টস, খবর ও সিনেমা টিভি চ্যানেল লাইভ দেখুন সম্পূর্ণ বাফার ছাড়া।' 
+                  : 'Stream high-speed BDIX live sports, cricket matches, entertainment, and global news networks absolutely free.'}
+              </p>
+            </div>
+
             {/* Search and Filters Console */}
             <div className="space-y-4">
               <div className="relative">
@@ -1505,12 +1538,14 @@ export default function App() {
         {/* VIEW 3: CATEGORIES DIRECTORY */}
         {currentView === 'categories' && (
           <div className="space-y-4 animate-fade-in">
-            <div className="mb-2">
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white leading-tight">
-                {language === 'bn' ? 'সমস্ত লাইভ ক্যাটাগরি' : 'All Live Categories'}
-              </h3>
-              <p className="text-[10px] text-slate-400 uppercase tracking-widest mt-0.5">
-                {language === 'bn' ? 'আপনার প্রিয় ক্যাটাগরি বাছুন' : 'Select streaming category'}
+            <div className={`p-5 rounded-3xl border ${isDarkMode ? 'bg-[#0b1022] border-slate-900/60' : 'bg-white border-slate-200/50'} mb-2 space-y-1`}>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight tracking-tight">
+                {language === 'bn' ? 'বাফারফ্রি আইপিটিভি ক্যাটাগরি ও জেনার ডিরেক্টরি' : 'BufferFree IPTV Categories & Genre Directory'}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-sans">
+                {language === 'bn' 
+                  ? 'খেলাধুলা, খবর, মুভি এবং বিনোদন লাইভ ক্যাটাগরি সিলেক্ট করে দ্রুত আপনার পছন্দের স্ট্রিম ক্যাশ খুঁজুন।' 
+                  : 'Select your preferred streaming genre including Premium Live Sports, BD National Media, Infotainment, and Entertainment.'}
               </p>
             </div>
 
@@ -1566,19 +1601,25 @@ export default function App() {
         {/* VIEW 4: DEVELOPMENT LOGS */}
         {currentView === 'logs' && (
           <div className="space-y-5 animate-fade-in">
-            <div className="flex items-center justify-between">
+            <div className={`p-5 rounded-3xl border flex flex-col md:flex-row md:items-center justify-between mb-2 gap-4 ${isDarkMode ? 'bg-[#0b1022] border-slate-900/60' : 'bg-white border-slate-200/50'}`}>
               <div>
-                <h3 className="text-base font-black text-slate-900 dark:text-white">{language === 'bn' ? 'সার্ভার ডায়াগনস্টিকস' : 'Developer Nodes'}</h3>
-                <p className="text-[10px] text-slate-400 uppercase tracking-wider">{language === 'bn' ? 'ডাটাবেস নিয়ন্ত্রণ' : 'Sync node logs'}</p>
+                <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight tracking-tight">
+                  {language === 'bn' ? 'আইপিটিভি গেটওয়ে ও লোকাল সোর্স নোড মনিটর' : 'IPTV Gateway Performance & Node Diagnostics'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-sans">
+                  {language === 'bn' 
+                    ? 'রিয়েল-টাইম বিডিআইএক্স সোর্স নোড ল্যাটেন্সি, মাল্টি-সার্ভার কানেকশন স্পীড এবং ব্যাকএন্ড স্ট্যাটাস ট্র্যাক করুন।' 
+                    : 'Monitor real-time host nodes response speeds, latency updates, and secured proxy connection statuses.'}
+                </p>
               </div>
 
               <button 
                 onClick={handleManualSync}
                 disabled={isSyncing}
-                className="px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-[11px] rounded-xl flex items-center space-x-1 hover:brightness-105 transition cursor-pointer disabled:opacity-50"
+                className="px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black text-xs rounded-xl flex items-center space-x-1.5 hover:brightness-105 transition cursor-pointer disabled:opacity-50 shrink-0 self-start md:self-auto"
               >
-                <RefreshCcw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
-                <span>{language === 'bn' ? 'আইপিটিভি সিঙ্ক' : 'Sync Playlists'}</span>
+                <RefreshCcw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                <span>{language === 'bn' ? 'আইপিটিভি সার্ভার সিঙ্ক' : 'Sync Playlists'}</span>
               </button>
             </div>
 
@@ -1916,34 +1957,146 @@ export default function App() {
       <SecurityConsole />
 
       {/* -------------------- FOOTER -------------------- */}
-      <footer className={`w-full py-5 border-t text-xs transition duration-200 ${
-        isDarkMode ? 'bg-[#070b16] border-slate-900/40 text-slate-500' : 'bg-slate-100/40 border-slate-200/50 text-slate-400'
+      <footer className={`w-full py-8 border-t text-xs transition duration-200 ${
+        isDarkMode ? 'bg-[#070b16] border-slate-900/40 text-slate-400' : 'bg-slate-50/55 border-slate-200/70 text-slate-500'
       }`}>
-        <div className="max-w-4xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="space-y-1">
+        <div className="max-w-4xl mx-auto px-4 space-y-6">
+          
+          {/* Bento-style columns grid for SEO Keyword Optimization info */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 pb-6 border-b border-slate-200/10 dark:border-slate-900/40">
+            
+            {/* Column 1: Descriptive Statement & Keywords Density */}
+            <div className="md:col-span-6 space-y-2.5">
+              <div className="flex items-center space-x-2">
+                <BrandLogo size={28} variant="neon" />
+                <span className="text-sm font-black tracking-tight uppercase font-sans text-slate-900 dark:text-white">
+                  Buffer<span className="text-[#0051ff]">Free</span> IPTV
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-sans">
+                {language === 'bn' 
+                  ? 'বাফারফ্রি টিভি হলো বাংলাদেশের শীর্ষস্থানীয় হাই-স্পীড বিডিআইএক্স আইপিটিভি পোর্টাল (BDIX IPTV portal)। এখানে আপনি পাবেন সম্পূর্ণ বাফার ছাড়া টি স্পোর্টস লাইভ (T Sports Live), জিটিভি লাইভ ক্রিকেট (GTV live cricket), বাংলাদেশের সকল জাতীয় এবং প্রিমিয়াম টিভি চ্যানেল (Bangla live tv) সম্পূর্ণ বিনামূল্যে। আমাদের রিয়েল-টাইম ক্যাশিং নোড আইপিটিভি প্লেলিস্ট এবং m3u8 স্ট্রিম লিংক নিরাপদভাবে ব্রডকাস্ট করে থাকে।'
+                  : 'BufferFree TV is the leading high-speed BDIX IPTV portal and live sports stream compiler in Bangladesh. Watch high-definition cricket matches, T Sports live stream, GTV live, movies, and global news feeds absolutely buffer-free utilizing local ISP cached servers. Stream 100% free with clean HTML5 media player indexes, daily schedules, and secure m3u8 streams.'}
+              </p>
+            </div>
+
+            {/* Column 2: Sitemap Navigation links for perfect Search Crawling */}
+            <div className="md:col-span-3 space-y-2">
+              <h4 className="font-extrabold uppercase tracking-widest text-[#0051ff] font-sans text-[10px]">
+                {language === 'bn' ? 'সাইটম্যাপ ডিরেক্টরি' : 'Crawlable Sitemaps'}
+              </h4>
+              <ul className="space-y-1.5 font-sans font-medium text-slate-500 dark:text-slate-400">
+                <li>
+                  <button 
+                    onClick={() => { setCurrentView('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                    className="hover:text-blue-500 transition duration-150 cursor-pointer text-left"
+                  >
+                    🚀 {language === 'bn' ? 'হোম লাইভ পোর্টাল' : 'Home Live Stream'}
+                  </button>
+                </li>
+                <li>
+                  <button 
+                    onClick={() => { setCurrentView('tv'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                    className="hover:text-blue-500 transition duration-150 cursor-pointer text-left"
+                  >
+                    📺 {language === 'bn' ? 'টিভি চ্যানেল ডাইরেক্টরি' : 'IPTV Channels Directory'}
+                  </button>
+                </li>
+                <li>
+                  <button 
+                    onClick={() => { setCurrentView('categories'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                    className="hover:text-blue-500 transition duration-150 cursor-pointer text-left"
+                  >
+                    🗂️ {language === 'bn' ? 'সকল স্ট্রিম ক্যাটাগরি' : 'All Genre Categories'}
+                  </button>
+                </li>
+                <li>
+                  <button 
+                    onClick={() => { setCurrentView('logs'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                    className="hover:text-blue-500 transition duration-150 cursor-pointer text-left"
+                  >
+                    🛡️ {language === 'bn' ? 'সার্ভার নোড ডায়াগনস্টিকস' : 'Node Diagnostic Logs'}
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* Column 3: Contact & Engineering Details */}
+            <div className="md:col-span-3 space-y-2">
+              <h4 className="font-extrabold uppercase tracking-widest text-emerald-500 font-sans text-[10px]">
+                {language === 'bn' ? 'ডেভেলপার ও হোস্টিং' : 'Infrastructure'}
+              </h4>
+              <ul className="space-y-1 text-slate-500 dark:text-slate-400 font-mono text-[11px]">
+                <li>
+                  <span className="font-sans font-medium text-slate-400 block">{language === 'bn' ? 'ডেভেলপার:' : 'Lead Developer:'}</span>
+                  <a 
+                    href="https://t.me/blshadaw25" 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="text-blue-500 font-black hover:underline tracking-tight"
+                  >
+                    সোহেল আহাম্মদ
+                  </a>
+                </li>
+                <li className="pt-1">
+                  <span className="font-sans font-medium text-slate-400 block">{language === 'bn' ? 'হোস্ট নেটওয়ার্ক:' : 'Deployment Engine:'}</span>
+                  <span className="font-black text-slate-700 dark:text-slate-300">Cloud Run Ingress BDIX</span>
+                </li>
+                <li className="pt-1">
+                  <span className="font-sans font-medium text-slate-400 block">{language === 'bn' ? 'সার্ভার রেসপন্স:' : 'Gateway State:'}</span>
+                  <span className="text-emerald-500 font-bold flex items-center gap-1">
+                    <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 live-pulse"></span>
+                    SECURED & CACHED
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+          </div>
+
+          {/* Interactive Tag Cloud / Search Recommendations targeting main SEO search queries */}
+          <div className="space-y-2">
+            <span className="text-[10px] font-black uppercase tracking-widest text-slate-500 block">
+              {language === 'bn' ? 'জনপ্রিয় সার্চ ট্যাগসমূহ (ক্লিক করুন)' : 'Trending Search Keyphrases (Click to Search)'}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'T Sports Live', 
+                'GTV Live', 
+                'Live Cricket', 
+                'Bengali Live TV',
+                'BDIX IPTV',
+                'Sports Stream',
+                'M3u8 Playlist BD',
+                'Somoy News',
+                'Star Sports 1',
+                'Football Stream Free',
+                'BDIX TV Server'
+              ].map((tag) => (
+                <button
+                  key={`seo-tag-${tag}`}
+                  onClick={() => handleKeywordTagClick(tag)}
+                  className="px-2.5 py-1 text-[10px] font-bold rounded-lg bg-slate-100 hover:bg-blue-600/10 hover:text-blue-500 dark:bg-slate-900 dark:hover:bg-blue-500/10 dark:hover:text-blue-400 border border-slate-200/50 dark:border-slate-800/80 transition duration-150 cursor-pointer select-none"
+                >
+                  #{tag}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Bottom Copyright and Legal notice */}
+          <div className="flex flex-col sm:flex-row items-center justify-between pt-2 text-[10px] text-slate-500 border-t border-slate-200/5 dark:border-slate-900/10">
             <p>
               {language === 'bn' 
                 ? '© ২০২৬ বাফারফ্রি লাইভ টিভি পোর্টাল। সকল প্রচার নেটওয়ার্ক যাচাইকৃত।' 
-                : '© 2026 BufferFree Live TV Portal. All networks verified.'}
+                : '© 2026 BufferFree Live TV Portal. All broadcast systems verified.'}
             </p>
-            <p className="text-slate-400 font-medium">
-              {language === 'bn' ? 'ওয়েবসাইটটি তৈরি করেছেন: ' : 'Website made by: '}
-              <a 
-                href="https://t.me/blshadaw25" 
-                target="_blank" 
-                rel="noopener noreferrer" 
-                className="text-blue-500 hover:text-blue-400 font-black tracking-tight underline hover:no-underline transition duration-150"
-              >
-                সোহেল আহাম্মদ (Sohel Ahammad)
-              </a>
+            <p className="mt-1 sm:mt-0 font-medium">
+              {language === 'bn' ? 'পাওয়ার্ড বাই ' : 'Powered by '}
+              <span className="font-extrabold tracking-tight">BDIX Caching High-Speed Solutions</span>
             </p>
           </div>
-          <div className="flex items-center space-x-2 text-[10px] uppercase font-bold tracking-wider text-slate-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 live-pulse"></span>
-            <span>
-              {language === 'bn' ? 'সকল হোস্ট নোড নিরাপদ রয়েছে' : 'All Broadcast Nodes Secured'}
-            </span>
-          </div>
+
         </div>
       </footer>
 

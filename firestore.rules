@@ -6,34 +6,40 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Helper functions for schema and path variable validation
+    function isValidInstanceId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStatsShape(data) {
+      return data.keys().hasAll(['count']) &&
+             data.keys().size() == 1 &&
+             data.count is int &&
+             data.count >= 0;
+    }
+
     // Public cached channels list
     match /channels/{channelId} {
-      allow read: if true;
+      allow read: if isValidInstanceId(channelId);
       allow write: if false; // Writing is only permitted by the server via Admin SDK
     }
 
     // Connection test route used during startup validation
     match /test/{documentId} {
-      allow read: if true;
-    }
-
-    // Helper functions for schema validation
-    function isValidInstanceId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function isValidStats(data) {
-      return data.size() == 1 &&
-             data.count is int &&
-             data.count >= 0;
+      allow read: if isValidInstanceId(documentId);
     }
 
     // Visitor stats tracking rules
     match /stats/{docId} {
-      allow read: if true;
-      allow write: if docId == 'visitors' && 
-                    request.resource.data.count is int && 
-                    request.resource.data.count >= 1;
+      allow read: if docId == 'visitors';
+      
+      allow create: if docId == 'visitors' && 
+                    isValidStatsShape(request.resource.data) &&
+                    request.resource.data.count == 1;
+                    
+      allow update: if docId == 'visitors' && 
+                    isValidStatsShape(request.resource.data) &&
+                    request.resource.data.count == resource.data.count + 1;
     }
   }
 }
